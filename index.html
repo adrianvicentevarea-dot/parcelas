@@ -4,8 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestión Agrícola</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
     <style>
         :root {
             --bg-dark: #0f172a; --card-bg: #1e293b; --primary: #10b981; --primary-hover: #059669;
@@ -311,21 +309,13 @@
 
     var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbycuDsb51R_YByTMRH0m_wzjiAP_3c1Iz_8k4BH28EPcx6TiFl68OgR2-GxE4o6N6RY/exec';
     var realSheetNames = {};
-    var parcelasData = [];
     var loadFinished = false;
     var emergencyTimer = null;
+    var pdfReady = false;
 
     var PARCELAS_EXCEL_MAP = {
-        'recinto': 6,
-        'tipo de cultivo': 7,
-        'comunidad': 0,
-        'provincia': 1,
-        'municipio': 2,
-        'nº polígono': 3,
-        'nº poligono': 3,
-        'nº parcela': 4,
-        'link': 5,
-        'variedad': 8
+        'recinto': 6, 'tipo de cultivo': 7, 'comunidad': 0, 'provincia': 1, 'municipio': 2,
+        'nº polígono': 3, 'nº poligono': 3, 'nº parcela': 4, 'link': 5, 'variedad': 8
     };
 
     function $(id) { return document.getElementById(id); }
@@ -450,11 +440,8 @@
                 done = true;
                 clearTimeout(timer);
                 if (xhr.status >= 200 && xhr.status < 300) {
-                    try {
-                        resolve(JSON.parse(xhr.responseText));
-                    } catch (e) {
-                        reject(new Error('JSON inválido'));
-                    }
+                    try { resolve(JSON.parse(xhr.responseText)); }
+                    catch (e) { reject(new Error('JSON inválido')); }
                 } else {
                     reject(new Error('HTTP ' + xhr.status));
                 }
@@ -477,7 +464,6 @@
         $('loading-text').textContent = 'Conectando con Google Sheets...';
         $('load-error').style.display = 'none';
 
-        // Seguridad: aunque falle todo, a los 10s se desbloquea
         if (emergencyTimer) clearTimeout(emergencyTimer);
         emergencyTimer = setTimeout(function () {
             if (!loadFinished) {
@@ -522,7 +508,7 @@
         };
 
         var parcelasRaw = (parcelaKey && data[parcelaKey]) ? data[parcelaKey] : [];
-        parcelasData = parcelasRaw.length > 1 ? parcelasRaw.slice(1) : [];
+        var parcelasData = parcelasRaw.length > 1 ? parcelasRaw.slice(1) : [];
 
         populateTable('parcelas-table', parcelasData);
         populateTable('laboreos-table', laboreoKey && data[laboreoKey] ? data[laboreoKey].slice(1) : []);
@@ -763,56 +749,68 @@
         }
     }
 
-    function descargarPDF() {
-        if (!window.jspdf || !window.jspdf.jsPDF) {
-            alert('PDF no disponible aún. Recarga la página.');
-            return;
-        }
-        var jsPDF = window.jspdf.jsPDF;
-        var doc = new jsPDF('l', 'mm', 'a4');
-        var y = 15;
-        doc.setFontSize(16);
-        doc.text('Reporte Completo - Gestión Agrícola', 14, y);
-        y += 10;
-        document.querySelectorAll('.table-responsive table').forEach(function (table, idx) {
-            var name = table.getAttribute('data-sheet') || ('Hoja ' + (idx + 1));
-            if (idx > 0) { doc.addPage(); y = 15; }
-            doc.setFontSize(12);
-            doc.text('Hoja: ' + name, 14, y);
-            y += 6;
-            var headers = Array.from(table.querySelectorAll('thead th')).slice(1)
-                .filter(function (th) { return !th.classList.contains('link-col'); })
-                .map(function (th) { return th.innerText; });
-            var rows = [];
-            table.querySelectorAll('tbody tr').forEach(function (tr) {
-                if (tr.querySelector('[colspan]')) return;
-                var row = [];
-                tr.querySelectorAll('td').forEach(function (td, i) {
-                    if (i === 0 || td.classList.contains('link-col')) return;
-                    var input = td.querySelector('input');
-                    var select = td.querySelector('select');
-                    var dates = td.querySelectorAll('.date-text');
-                    var link = td.querySelector('a');
-                    if (input && input.style.display !== 'none' && !input.classList.contains('link-input')) row.push(input.value);
-                    else if (select) row.push(select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value);
-                    else if (dates.length) row.push(Array.from(dates).map(function (d) { return d.innerText; }).join(', '));
-                    else if (link) row.push(link.innerText);
-                    else row.push(td.innerText.replace('📅 Añadir Fecha', '').trim());
-                });
-                if (row.length) rows.push(row);
-            });
-            doc.autoTable({
-                startY: y, head: [headers], body: rows, theme: 'grid',
-                headStyles: { fillColor: [16, 185, 129] },
-                styles: { fontSize: 8, cellPadding: 3 },
-                margin: { left: 14, right: 14 }
-            });
-            y = doc.lastAutoTable.finalY + 12;
-        });
-        doc.save('Gestion_Agricola.pdf');
+    function loadPdfLibs(cb) {
+        if (pdfReady && window.jspdf) { cb(); return; }
+        var s1 = document.createElement('script');
+        s1.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+        s1.onload = function () {
+            var s2 = document.createElement('script');
+            s2.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js';
+            s2.onload = function () { pdfReady = true; cb(); };
+            s2.onerror = function () { alert('No se pudo cargar la librería PDF'); };
+            document.head.appendChild(s2);
+        };
+        s1.onerror = function () { alert('No se pudo cargar la librería PDF'); };
+        document.head.appendChild(s1);
     }
 
-    // Eventos delegados
+    function descargarPDF() {
+        loadPdfLibs(function () {
+            var jsPDF = window.jspdf.jsPDF;
+            var doc = new jsPDF('l', 'mm', 'a4');
+            var y = 15;
+            doc.setFontSize(16);
+            doc.text('Reporte Completo - Gestión Agrícola', 14, y);
+            y += 10;
+            document.querySelectorAll('.table-responsive table').forEach(function (table, idx) {
+                var name = table.getAttribute('data-sheet') || ('Hoja ' + (idx + 1));
+                if (idx > 0) { doc.addPage(); y = 15; }
+                doc.setFontSize(12);
+                doc.text('Hoja: ' + name, 14, y);
+                y += 6;
+                var headers = Array.from(table.querySelectorAll('thead th')).slice(1)
+                    .filter(function (th) { return !th.classList.contains('link-col'); })
+                    .map(function (th) { return th.innerText; });
+                var rows = [];
+                table.querySelectorAll('tbody tr').forEach(function (tr) {
+                    if (tr.querySelector('[colspan]')) return;
+                    var row = [];
+                    tr.querySelectorAll('td').forEach(function (td, i) {
+                        if (i === 0 || td.classList.contains('link-col')) return;
+                        var input = td.querySelector('input');
+                        var select = td.querySelector('select');
+                        var dates = td.querySelectorAll('.date-text');
+                        var link = td.querySelector('a');
+                        if (input && input.style.display !== 'none' && !input.classList.contains('link-input')) row.push(input.value);
+                        else if (select) row.push(select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value);
+                        else if (dates.length) row.push(Array.from(dates).map(function (d) { return d.innerText; }).join(', '));
+                        else if (link) row.push(link.innerText);
+                        else row.push(td.innerText.replace('📅 Añadir Fecha', '').trim());
+                    });
+                    if (row.length) rows.push(row);
+                });
+                doc.autoTable({
+                    startY: y, head: [headers], body: rows, theme: 'grid',
+                    headStyles: { fillColor: [16, 185, 129] },
+                    styles: { fontSize: 8, cellPadding: 3 },
+                    margin: { left: 14, right: 14 }
+                });
+                y = doc.lastAutoTable.finalY + 12;
+            });
+            doc.save('Gestion_Agricola.pdf');
+        });
+    }
+
     document.addEventListener('click', function (e) {
         var t = e.target;
         if (t.id === 'btn-retry') { loadDataFromExcel(); return; }
@@ -838,7 +836,6 @@
                 var table = tr.closest('table');
                 var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
                 if (!tr.querySelector('[data-row]')) {
-                    // fila nueva
                     var values = collectValuesInExcelOrder(tr, table.id);
                     exitEditMode(tr);
                     showSaving();
@@ -960,7 +957,7 @@
         }
     }, true);
 
-    // Arranque
+    // Arranque inmediato (sin esperar CDN externas)
     loadDataFromExcel();
 })();
 </script>
