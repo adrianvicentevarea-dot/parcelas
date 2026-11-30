@@ -295,26 +295,32 @@ const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbycuDsb51R_YByTMRH0
 window.realSheetNames = {};
 window.parcelasData = [];
 
-/* Índices reales en el Excel de Identificación de Parcelas:
-   0 Comunidad | 1 Provincia | 2 Municipio | 3 Nº Polígono | 4 Nº Parcela
-   5 Link | 6 Recinto | 7 Nombre | 8 Tipo de cultivo | 9 Variedad
+/* Excel real de Parcelas:
+   0 Comunidad | 1 Provincia | 2 Municipio | 3 Nº Poligono | 4 Nº Parcela
+   5 Recinto (= URL) | 6 Nombre (= nombre parcela) | 7 Tipo de cultivo | 8 Variedad
+   En pantalla: "Recinto" muestra el Nombre del Excel; "Link" guarda la URL de Recinto del Excel.
 */
 const PARCELAS_EXCEL_MAP = {
-    'recinto': 6,
-    'tipo de cultivo': 8,
+    'recinto': 6,           // nombre legible
+    'tipo de cultivo': 7,
     'comunidad': 0,
     'provincia': 1,
     'municipio': 2,
     'nº polígono': 3,
+    'nº poligono': 3,
     'nº parcela': 4,
-    'link': 5,
-    'variedad': 9
+    'link': 5,              // URL (columna Recinto del Excel)
+    'variedad': 8
 };
 
 function showSaving() {
     const msg = document.getElementById('saving-msg');
     msg.style.display = 'block';
     setTimeout(() => msg.style.display = 'none', 1200);
+}
+
+function hideLoading() {
+    document.getElementById('loading-overlay').style.display = 'none';
 }
 
 function exitEditMode(tr) {
@@ -382,29 +388,55 @@ function toggleEditRow(btn) {
 }
 
 async function loadDataFromExcel() {
+    const overlay = document.getElementById('loading-overlay');
+    const loadingText = document.getElementById('loading-text');
+    overlay.style.display = 'flex';
+    loadingText.textContent = 'Conectando con Google Sheets...';
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(function() { controller.abort(); }, 20000);
+
     try {
-        document.getElementById('loading-overlay').style.display = 'flex';
-        const response = await fetch(WEB_APP_URL + '?t=' + Date.now(), { method: 'GET', redirect: 'follow' });
-        if (!response.ok) throw new Error("Error de red");
+        const response = await fetch(WEB_APP_URL + '?t=' + Date.now(), {
+            method: 'GET',
+            redirect: 'follow',
+            signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) throw new Error('Error de red: ' + response.status);
+
+        loadingText.textContent = 'Procesando datos...';
         const data = await response.json();
         processData(data);
-        document.getElementById('loading-overlay').style.display = 'none';
+        hideLoading();
         switchView(sessionStorage.getItem('activeView') || 'home');
     } catch (err) {
+        clearTimeout(timeoutId);
         console.error(err);
-        document.getElementById('loading-overlay').style.display = 'none';
-        alert("Error al cargar datos.");
+        hideLoading();
+        const msg = (err.name === 'AbortError')
+            ? 'La conexión tardó demasiado (timeout 20s). Revisa la URL del Apps Script y vuelve a desplegarlo.'
+            : 'Error al cargar datos: ' + (err.message || err);
+        alert(msg);
         switchView('home');
     }
 }
 
 function processData(data) {
+    // Normalizar nombres de pestañas (quitar espacios)
     const keys = Object.keys(data);
-    const parcelaKey = keys.find(k => k.toLowerCase().includes("parcelas") || k.toLowerCase().includes("identificación")) || keys[0];
-    const laboreoKey = keys.find(k => k.toLowerCase().includes("laboreos"));
-    const podaKey = keys.find(k => k.toLowerCase().includes("poda"));
-    const tratamientoKey = keys.find(k => k.toLowerCase().includes("tratamientos"));
-    const recoleccionKey = keys.find(k => k.toLowerCase().includes("recolección") || k.toLowerCase().includes("recoleccion"));
+    const findKey = function(pred) {
+        return keys.find(function(k) { return pred(k.trim().toLowerCase()); });
+    };
+
+    const parcelaKey = findKey(function(k) {
+        return k.includes('parcelas') || k.includes('identificaci');
+    }) || keys[0];
+    const laboreoKey = findKey(function(k) { return k.includes('laboreos'); });
+    const podaKey = findKey(function(k) { return k.includes('poda'); });
+    const tratamientoKey = findKey(function(k) { return k.includes('tratamientos'); });
+    const recoleccionKey = findKey(function(k) { return k.includes('recolecci'); });
 
     window.realSheetNames = {
         'parcelas-table': parcelaKey,
@@ -413,13 +445,15 @@ function processData(data) {
         'tratamientos-table': tratamientoKey,
         'recoleccion-table': recoleccionKey
     };
-    window.parcelasData = parcelaKey ? data[parcelaKey].slice(1) : [];
+
+    const parcelasRaw = parcelaKey && data[parcelaKey] ? data[parcelaKey] : [];
+    window.parcelasData = parcelasRaw.length > 1 ? parcelasRaw.slice(1) : [];
 
     populateTable('parcelas-table', window.parcelasData);
-    populateTable('laboreos-table', laboreoKey ? data[laboreoKey].slice(1) : []);
-    populateTable('poda-table', podaKey ? data[podaKey].slice(1) : []);
-    populateTable('tratamientos-table', tratamientoKey ? data[tratamientoKey].slice(1) : []);
-    populateTable('recoleccion-table', recoleccionKey ? data[recoleccionKey].slice(1) : []);
+    populateTable('laboreos-table', laboreoKey && data[laboreoKey] ? data[laboreoKey].slice(1) : []);
+    populateTable('poda-table', podaKey && data[podaKey] ? data[podaKey].slice(1) : []);
+    populateTable('tratamientos-table', tratamientoKey && data[tratamientoKey] ? data[tratamientoKey].slice(1) : []);
+    populateTable('recoleccion-table', recoleccionKey && data[recoleccionKey] ? data[recoleccionKey].slice(1) : []);
 }
 
 function getExcelIndex(tableId, headerText) {
@@ -446,6 +480,11 @@ function populateTable(tableId, rowsData) {
     }
 
     rowsData.forEach(function(rowData, rowIndex) {
+        if (!rowData || !rowData.length) return;
+        // Saltar filas completamente vacías
+        const allEmpty = rowData.every(function(c) { return c === '' || c === null || c === undefined; });
+        if (allEmpty) return;
+
         const excelRow = rowIndex + 2;
         let html = '<td><div class="action-cell">' +
             '<button class="btn-icon edit" onclick="toggleEditRow(this)">✏️</button>' +
@@ -459,12 +498,13 @@ function populateTable(tableId, rowsData) {
             if (excelIdx < 0) excelIdx = idx;
             const val = rowData[excelIdx] !== undefined && rowData[excelIdx] !== null ? String(rowData[excelIdx]) : '';
             const col = excelIdx + 1;
-            const isFecha = h.includes('fecha de registro');
-            const isTrat = sheetName === "Tratamientos" && h === "tratamientos realizados";
-            const isTrabajoPor = h === "trabajo realizado por";
-            const isNumParcela = h === "nº parcela" || h === "numero de parcela";
-            const isLink = h === "link" || h === "enlace" || h === "url";
-            const isBtn = dataHeaders[idx + 1] && dataHeaders[idx + 1].textContent.toLowerCase().includes('fecha de registro');
+            const isFecha = h.includes('fecha de registro') || h.includes('fecha de registro');
+            const isTrat = (sheetName === 'Tratamientos') && h.indexOf('tratamientos realizados') >= 0;
+            const isTrabajoPor = h === 'trabajo realizado por';
+            const isNumParcela = h === 'nº parcela' || h === 'numero de parcela';
+            const isLink = h === 'link' || h === 'enlace' || h === 'url';
+            const isBtn = dataHeaders[idx + 1] && dataHeaders[idx + 1].textContent.toLowerCase().indexOf('fecha') >= 0 &&
+                (h === 'laboreo' || h === 'podado' || h === 'tratamientos' || h === 'recolección' || h === 'recoleccion');
 
             if (isBtn) {
                 html += '<td><button class="btn-action-date" onclick="triggerDateAction(this)">📅 Añadir Fecha</button></td>';
@@ -473,40 +513,40 @@ function populateTable(tableId, rowsData) {
             } else if (isTrat) {
                 html += '<td data-row="' + excelRow + '" data-col="' + col + '"><select onchange="autoSave(this)">' +
                     '<option value="">-- Selecciona --</option>' +
-                    '<option value="Abonado"' + (val==="Abonado"?' selected':'') + '>Abonado</option>' +
-                    '<option value="Insecticida"' + (val==="Insecticida"?' selected':'') + '>Insecticida</option>' +
-                    '<option value="Fungicida"' + (val==="Fungicida"?' selected':'') + '>Fungicida</option>' +
+                    '<option value="Abonado"' + (val === 'Abonado' ? ' selected' : '') + '>Abonado</option>' +
+                    '<option value="Insecticida"' + (val === 'Insecticida' ? ' selected' : '') + '>Insecticida</option>' +
+                    '<option value="Fungicida"' + (val === 'Fungicida' ? ' selected' : '') + '>Fungicida</option>' +
                     '</select></td>';
             } else if (isTrabajoPor) {
-                const isSubempresa = val === "Subempresa";
-                const isCustom = val && val !== "Subempresa";
+                const isSubempresa = val === 'Subempresa';
+                const isCustom = val && val !== 'Subempresa';
                 html += '<td data-row="' + excelRow + '" data-col="' + col + '"><div class="trabajo-container">' +
                     '<select onchange="handleTrabajoChange(this)">' +
                     '<option value="">-- Selecciona --</option>' +
-                    '<option value="Subempresa"' + (isSubempresa?' selected':'') + '>Subempresa</option>' +
-                    '<option value="__custom__"' + (isCustom?' selected':'') + '>Escribir texto...</option>' +
+                    '<option value="Subempresa"' + (isSubempresa ? ' selected' : '') + '>Subempresa</option>' +
+                    '<option value="__custom__"' + (isCustom ? ' selected' : '') + '>Escribir texto...</option>' +
                     '</select>' +
-                    '<input type="text" value="' + (isCustom ? val : '') + '" placeholder="Escribe aquí..." style="display:' + (isCustom?'block':'none') + ';" onblur="autoSave(this)">' +
+                    '<input type="text" value="' + (isCustom ? val.replace(/"/g, '&quot;') : '') + '" placeholder="Escribe aquí..." style="display:' + (isCustom ? 'block' : 'none') + ';" onblur="autoSave(this)">' +
                     '</div></td>';
             } else if (isNumParcela) {
-                let linkVal = "";
-                if (isParcelas && rowData[5] !== undefined) linkVal = String(rowData[5] || "").trim();
-                const hasLink = linkVal && (linkVal.startsWith("http") || linkVal.startsWith("www."));
-                const displayNum = val || "";
+                let linkVal = '';
+                if (isParcelas && rowData[5] !== undefined) linkVal = String(rowData[5] || '').trim();
+                const hasLink = linkVal && (linkVal.indexOf('http') === 0 || linkVal.indexOf('www.') === 0);
+                const displayNum = val || '';
                 html += '<td data-row="' + excelRow + '" data-col="' + col + '"><div class="parcela-number-row">' +
                     (hasLink
-                        ? '<a href="' + (linkVal.startsWith('http') ? linkVal : 'https://' + linkVal) + '" target="_blank">' + displayNum + '</a>'
+                        ? '<a href="' + (linkVal.indexOf('http') === 0 ? linkVal : 'https://' + linkVal) + '" target="_blank">' + displayNum + '</a>'
                         : '<span>' + displayNum + '</span>') +
                     '<input type="text" value="' + displayNum + '" disabled class="num-parcela-input" style="display:none;max-width:90px;" placeholder="Nº" onblur="autoSave(this)">' +
                     '</div></td>';
             } else if (isLink) {
                 html += '<td class="link-col" data-row="' + excelRow + '" data-col="' + col + '">' +
-                    '<input type="text" class="link-input" value="' + val + '" disabled placeholder="https://..." onblur="autoSave(this)">' +
+                    '<input type="text" class="link-input" value="' + val.replace(/"/g, '&quot;') + '" disabled placeholder="https://..." onblur="autoSave(this)">' +
                     '</td>';
             } else {
                 let v = String(val);
-                if (v.includes('T') && v.endsWith('Z')) v = v.split('T')[0];
-                html += '<td data-row="' + excelRow + '" data-col="' + col + '"><input type="text" value="' + v + '" disabled onblur="autoSave(this)"></td>';
+                if (v.indexOf('T') > 0 && v.slice(-1) === 'Z') v = v.split('T')[0];
+                html += '<td data-row="' + excelRow + '" data-col="' + col + '"><input type="text" value="' + v.replace(/"/g, '&quot;') + '" disabled onblur="autoSave(this)"></td>';
             }
         });
 
@@ -519,7 +559,7 @@ function populateTable(tableId, rowsData) {
 function handleTrabajoChange(select) {
     const container = select.closest('.trabajo-container');
     const input = container.querySelector('input[type="text"]');
-    if (select.value === "__custom__") {
+    if (select.value === '__custom__') {
         input.style.display = 'block';
         input.focus();
     } else {
@@ -539,12 +579,12 @@ async function autoSaveFromSelect(select) {
 }
 
 function renderDatesHTML(raw) {
-    if (!raw || !String(raw).trim()) return "";
+    if (!raw || !String(raw).trim()) return '';
     const dates = String(raw).split(',').map(function(d) { return d.trim(); }).filter(Boolean);
-    let html = "";
+    let html = '';
     for (let i = 0; i < dates.length; i += 2) {
         html += '<div class="dates-row"><span class="date-chip"><span class="date-text">' + dates[i] + '</span><button onclick="removeDate(this,' + i + ')">&times;</button></span>';
-        if (i + 1 < dates.length) html += '<span class="date-chip"><span class="date-text">' + dates[i+1] + '</span><button onclick="removeDate(this,' + (i+1) + ')">&times;</button></span>';
+        if (i + 1 < dates.length) html += '<span class="date-chip"><span class="date-text">' + dates[i + 1] + '</span><button onclick="removeDate(this,' + (i + 1) + ')">&times;</button></span>';
         html += '</div>';
     }
     return html;
@@ -569,12 +609,13 @@ function addRow(tableId) {
 
     dataHeaders.forEach(function(th, idx) {
         const h = th.textContent.trim().toLowerCase();
-        const isFecha = h.includes('fecha de registro');
-        const isTrat = sheetName === "Tratamientos" && h === "tratamientos realizados";
-        const isTrabajoPor = h === "trabajo realizado por";
-        const isNumParcela = h === "nº parcela" || h === "numero de parcela";
-        const isLink = h === "link" || h === "enlace" || h === "url";
-        const isBtn = dataHeaders[idx + 1] && dataHeaders[idx + 1].textContent.toLowerCase().includes('fecha de registro');
+        const isFecha = h.indexOf('fecha') >= 0;
+        const isTrat = sheetName === 'Tratamientos' && h.indexOf('tratamientos realizados') >= 0;
+        const isTrabajoPor = h === 'trabajo realizado por';
+        const isNumParcela = h === 'nº parcela' || h === 'numero de parcela';
+        const isLink = h === 'link' || h === 'enlace' || h === 'url';
+        const isBtn = dataHeaders[idx + 1] && dataHeaders[idx + 1].textContent.toLowerCase().indexOf('fecha') >= 0 &&
+            (h === 'laboreo' || h === 'podado' || h === 'tratamientos' || h === 'recolección' || h === 'recoleccion');
         let excelIdx = isParcelas ? getExcelIndex(tableId, h) : idx;
         if (excelIdx < 0) excelIdx = idx;
         const col = excelIdx + 1;
@@ -606,7 +647,6 @@ function addRow(tableId) {
     tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-/* Construye el array de valores en el ORDEN del Excel (no el de la pantalla) */
 function collectValuesInExcelOrder(tr, tableId) {
     const tds = Array.from(tr.querySelectorAll('td')).slice(1);
     if (tableId !== 'parcelas-table') {
@@ -615,27 +655,25 @@ function collectValuesInExcelOrder(tr, tableId) {
             const select = td.querySelector('select');
             const dates = td.querySelectorAll('.date-text');
             if (input) return input.value;
-            if (select) return select.value === "__custom__" ? (td.querySelector('input') ? td.querySelector('input').value : "") : select.value;
+            if (select) return select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value;
             if (dates.length) return Array.from(dates).map(function(d) { return d.innerText; }).join(', ');
-            return "";
+            return '';
         });
     }
-
-    // Parcelas: 10 columnas en Excel
-    const values = ["", "", "", "", "", "", "", "", "", ""];
+    // 9 columnas del Excel de Parcelas
+    const values = ['', '', '', '', '', '', '', '', ''];
     tds.forEach(function(td) {
-        const col = parseInt(td.dataset.col || "0", 10);
+        const col = parseInt(td.dataset.col || '0', 10);
         if (!col) return;
         const excelIdx = col - 1;
+        if (excelIdx < 0 || excelIdx > 8) return;
         const input = td.querySelector('input[type="text"]');
         const select = td.querySelector('select');
-        let value = "";
+        let value = '';
         if (input) value = input.value;
-        else if (select) value = select.value === "__custom__" ? (td.querySelector('input') ? td.querySelector('input').value : "") : select.value;
+        else if (select) value = select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value;
         values[excelIdx] = value;
     });
-    // Nombre (índice 7) = mismo valor que Recinto (índice 6)
-    if (values[6]) values[7] = values[6];
     return values;
 }
 
@@ -650,7 +688,7 @@ async function saveNewRow(btn) {
     showSaving();
 
     try {
-        const result = await sendToSheet({ action: "append", sheet: sheet, values: values });
+        const result = await sendToSheet({ action: 'append', sheet: sheet, values: values });
         const newRow = result && result.newRow ? result.newRow : null;
         if (newRow) {
             Array.from(tr.querySelectorAll('td')).slice(1).forEach(function(td) {
@@ -659,7 +697,7 @@ async function saveNewRow(btn) {
         }
     } catch (e) {
         console.error(e);
-        alert("Error al guardar en el Excel");
+        alert('Error al guardar en el Excel');
     }
 }
 
@@ -667,7 +705,6 @@ async function saveRow(btn) {
     const tr = btn.closest('tr');
     const table = tr.closest('table');
     const sheet = window.realSheetNames[table.id] || table.getAttribute('data-sheet');
-    const isParcelas = table.id === 'parcelas-table';
 
     exitEditMode(tr);
     showSaving();
@@ -676,10 +713,6 @@ async function saveRow(btn) {
         const td = input.closest('td');
         if (td && td.dataset.row && td.dataset.col) {
             await sendUpdate(sheet, td.dataset.row, td.dataset.col, input.value);
-            // Si es Recinto en Parcelas, copiar también a Nombre (columna 8 del Excel)
-            if (isParcelas && parseInt(td.dataset.col, 10) === 7) {
-                await sendUpdate(sheet, td.dataset.row, 8, input.value);
-            }
         }
     }
 }
@@ -690,9 +723,6 @@ async function autoSave(el) {
     const table = el.closest('table');
     const sheet = window.realSheetNames[table.id] || table.getAttribute('data-sheet');
     await sendUpdate(sheet, td.dataset.row, td.dataset.col, el.value);
-    if (table.id === 'parcelas-table' && parseInt(td.dataset.col, 10) === 7) {
-        await sendUpdate(sheet, td.dataset.row, 8, el.value);
-    }
     showSaving();
 }
 
@@ -702,7 +732,7 @@ async function triggerDateAction(btn) {
     if (!td) return;
     const container = td.querySelector('.dates-container');
     const now = new Date();
-    const dateStr = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+    const dateStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     let dates = [];
     td.querySelectorAll('.date-text').forEach(function(s) { dates.push(s.textContent.trim()); });
     dates.push(dateStr);
@@ -730,7 +760,7 @@ async function removeDate(btn, idx) {
 }
 
 async function deleteRow(btn) {
-    if (!confirm("¿Eliminar este registro?")) return;
+    if (!confirm('¿Eliminar este registro?')) return;
     const tr = btn.closest('tr');
     const table = tr.closest('table');
     const sheet = window.realSheetNames[table.id] || table.getAttribute('data-sheet');
@@ -738,18 +768,18 @@ async function deleteRow(btn) {
     if (!td || !td.dataset.row) { tr.remove(); return; }
     showSaving();
     try {
-        await sendToSheet({ action: "delete", sheet: sheet, row: parseInt(td.dataset.row) });
+        await sendToSheet({ action: 'delete', sheet: sheet, row: parseInt(td.dataset.row, 10) });
         tr.remove();
     } catch (e) {
         console.error(e);
-        alert("Error al eliminar");
+        alert('Error al eliminar');
     }
 }
 
 async function confirmReset() {
-    if (!confirm("¿Vaciar las columnas de trabajo?\n\nLos datos de las parcelas se mantendrán.")) return;
+    if (!confirm('¿Vaciar las columnas de trabajo?\n\nLos datos de las parcelas se mantendrán.')) return;
     showSaving();
-    await sendToSheet({ action: "clear" });
+    await sendToSheet({ action: 'clear' });
     try {
         const response = await fetch(WEB_APP_URL + '?t=' + Date.now(), { method: 'GET', redirect: 'follow' });
         const data = await response.json();
@@ -759,7 +789,7 @@ async function confirmReset() {
 }
 
 async function sendUpdate(sheet, row, col, value) {
-    await sendToSheet({ action: "update", sheet: sheet, row: parseInt(row), col: parseInt(col), value: value });
+    await sendToSheet({ action: 'update', sheet: sheet, row: parseInt(row, 10), col: parseInt(col, 10), value: value });
 }
 
 async function sendToSheet(payload) {
@@ -767,14 +797,14 @@ async function sendToSheet(payload) {
         const res = await fetch(WEB_APP_URL, {
             method: 'POST',
             redirect: 'follow',
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload)
         });
         const text = await res.text();
-        try { return JSON.parse(text); } catch (e) { return { status: "success" }; }
+        try { return JSON.parse(text); } catch (e) { return { status: 'success' }; }
     } catch (e) {
-        console.error("Error al guardar:", e);
-        return { status: "error" };
+        console.error('Error al guardar:', e);
+        return { status: 'error' };
     }
 }
 
@@ -793,10 +823,10 @@ function descargarPDF() {
     const doc = new jsPDF('l', 'mm', 'a4');
     let y = 15;
     doc.setFontSize(16);
-    doc.text("Reporte Completo - Gestión Agrícola", 14, y);
+    doc.text('Reporte Completo - Gestión Agrícola', 14, y);
     y += 10;
     document.querySelectorAll('.table-responsive table').forEach(function(table, idx) {
-        const name = table.getAttribute('data-sheet') || ('Hoja ' + (idx+1));
+        const name = table.getAttribute('data-sheet') || ('Hoja ' + (idx + 1));
         if (idx > 0) { doc.addPage(); y = 15; }
         doc.setFontSize(12);
         doc.text('Hoja: ' + name, 14, y);
@@ -814,4 +844,26 @@ function descargarPDF() {
                 const select = td.querySelector('select');
                 const dates = td.querySelectorAll('.date-text');
                 const link = td.querySelector('a');
-                if (input && input.style.display !== 'none') 
+                if (input && input.style.display !== 'none') row.push(input.value);
+                else if (select) row.push(select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value);
+                else if (dates.length) row.push(Array.from(dates).map(function(d) { return d.innerText; }).join(', '));
+                else if (link) row.push(link.innerText);
+                else row.push(td.innerText.replace('📅 Añadir Fecha', '').trim());
+            });
+            if (row.length) rows.push(row);
+        });
+        doc.autoTable({
+            startY: y, head: [headers], body: rows, theme: 'grid',
+            headStyles: { fillColor: [16, 185, 129] },
+            styles: { fontSize: 8, cellPadding: 3 },
+            margin: { left: 14, right: 14 }
+        });
+        y = doc.lastAutoTable.finalY + 12;
+    });
+    doc.save('Gestion_Agricola.pdf');
+}
+
+window.onload = loadDataFromExcel;
+</script>
+</body>
+</html>
