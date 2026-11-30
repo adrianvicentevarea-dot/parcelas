@@ -116,9 +116,12 @@
         .trabajo-container { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
         .parcela-number-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
         .parcela-number-row a { color: #38bdf8; font-weight: 700; text-decoration: underline; cursor: pointer; }
-        .link-input { font-size: 0.8rem !important; min-width: 180px; border-color: #64748b !important; }
-        .link-col { display: none !important; }
-        tr.editing .link-col { display: table-cell !important; }
+        .link-input { font-size: 0.8rem !important; min-width: 200px; border-color: #64748b !important; }
+        /* Link siempre visible en cabecera; el input solo se edita en modo edición */
+        .link-col .link-display { color: #38bdf8; font-size: 0.8rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+        tr.editing .link-col .link-display { display: none; }
+        tr:not(.editing) .link-col .link-input { display: none !important; }
+        tr.editing .link-col .link-input { display: block !important; }
         #load-error { display: none; text-align: center; max-width: 420px; padding: 0 20px; }
         #load-error p { margin-bottom: 12px; color: #fca5a5; font-size: 1rem; }
     </style>
@@ -302,9 +305,10 @@ const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbycuDsb51R_YByTMRH0
 window.realSheetNames = {};
 window.parcelasData = [];
 
-/* Excel Parcelas:
+/* Excel actual:
    0 Comunidad | 1 Provincia | 2 Municipio | 3 Nº Poligono | 4 Nº Parcela
-   5 Recinto (= URL) | 6 Nombre (= nombre) | 7 Tipo de cultivo | 8 Variedad
+   5 Link | 6 Nombre | 7 Tipo de cultivo | 8 Variedad
+   En pantalla: Recinto = Nombre (6), Link = Link (5)
 */
 const PARCELAS_EXCEL_MAP = {
     'recinto': 6,
@@ -329,6 +333,7 @@ function hideLoading() {
     document.getElementById('loading-overlay').style.display = 'none';
     document.getElementById('load-error').style.display = 'none';
     document.getElementById('load-spinner').style.display = 'block';
+    document.getElementById('loading-text').style.display = 'block';
 }
 
 function showLoadError(message) {
@@ -354,16 +359,22 @@ function exitEditMode(tr) {
             '<button class="btn-icon save" style="display:none;background-color:#10b981;" onclick="saveRow(this)">💾</button>' +
             '<button class="btn-icon delete" style="display:inline-flex;background-color:#ef4444;" onclick="deleteRow(this)">🗑️</button>';
     }
-    tr.querySelectorAll('.link-col').forEach(function(td) {
-        td.style.setProperty('display', 'none', 'important');
-        var inp = td.querySelector('input');
-        if (inp) { inp.disabled = true; inp.style.display = 'none'; }
-    });
     tr.querySelectorAll('input[type="text"]').forEach(function(inp) {
         inp.disabled = true;
         inp.blur();
-        if (inp.classList.contains('num-parcela-input') || inp.classList.contains('link-input')) {
-            inp.style.display = 'none';
+        if (inp.classList.contains('num-parcela-input')) inp.style.display = 'none';
+    });
+    // Actualizar texto visible del link
+    tr.querySelectorAll('.link-col').forEach(function(td) {
+        var inp = td.querySelector('.link-input');
+        var disp = td.querySelector('.link-display');
+        if (inp && disp) {
+            var v = (inp.value || '').trim();
+            if (v) {
+                disp.innerHTML = '<a href="' + (v.indexOf('http') === 0 ? v : 'https://' + v) + '" target="_blank" style="color:#38bdf8;">' + (v.length > 30 ? v.slice(0, 30) + '…' : v) + '</a>';
+            } else {
+                disp.textContent = '';
+            }
         }
     });
     tr.querySelectorAll('.parcela-number-row').forEach(function(row) {
@@ -392,11 +403,6 @@ function toggleEditRow(btn) {
             '<button class="btn-icon save" style="display:inline-flex;background-color:#10b981;" onclick="saveRow(this)">💾</button>' +
             '<button class="btn-icon delete" style="display:inline-flex;background-color:#ef4444;" onclick="deleteRow(this)">🗑️</button>';
     }
-    tr.querySelectorAll('.link-col').forEach(function(td) {
-        td.style.setProperty('display', 'table-cell', 'important');
-        var inp = td.querySelector('input');
-        if (inp) { inp.disabled = false; inp.style.display = 'block'; }
-    });
     tr.querySelectorAll('input[type="text"]').forEach(function(inp) {
         inp.disabled = false;
         if (inp.classList.contains('num-parcela-input') || inp.classList.contains('link-input')) {
@@ -424,19 +430,15 @@ async function loadDataFromExcel() {
     var timeoutId = setTimeout(function() { controller.abort(); }, 12000);
 
     try {
-        console.log('[APP] Fetching', WEB_APP_URL);
         var response = await fetch(WEB_APP_URL + '?t=' + Date.now(), {
             method: 'GET',
             redirect: 'follow',
             signal: controller.signal
         });
         clearTimeout(timeoutId);
-
         if (!response.ok) throw new Error('HTTP ' + response.status);
-
         loadingText.textContent = 'Procesando datos...';
         var data = await response.json();
-        console.log('[APP] Sheets:', Object.keys(data));
         processData(data);
         hideLoading();
         switchView(sessionStorage.getItem('activeView') || 'home');
@@ -455,7 +457,6 @@ function processData(data) {
     function findKey(pred) {
         return keys.find(function(k) { return pred(String(k).trim().toLowerCase()); });
     }
-
     var parcelaKey = findKey(function(k) {
         return k.indexOf('parcelas') >= 0 || k.indexOf('identificaci') >= 0;
     }) || keys[0];
@@ -565,7 +566,13 @@ function populateTable(tableId, rowsData) {
                     '<input type="text" value="' + displayNum + '" disabled class="num-parcela-input" style="display:none;max-width:90px;" placeholder="Nº" onblur="autoSave(this)">' +
                     '</div></td>';
             } else if (isLink) {
+                var shortLink = val.length > 30 ? val.slice(0, 30) + '…' : val;
+                var href = val && (val.indexOf('http') === 0 || val.indexOf('www.') === 0)
+                    ? (val.indexOf('http') === 0 ? val : 'https://' + val) : '';
                 html += '<td class="link-col" data-row="' + excelRow + '" data-col="' + col + '">' +
+                    '<span class="link-display">' +
+                    (href ? '<a href="' + href + '" target="_blank" style="color:#38bdf8;">' + shortLink.replace(/"/g, '&quot;') + '</a>' : '') +
+                    '</span>' +
                     '<input type="text" class="link-input" value="' + val.replace(/"/g, '&quot;') + '" disabled placeholder="https://..." onblur="autoSave(this)">' +
                     '</td>';
             } else {
@@ -659,7 +666,10 @@ function addRow(tableId) {
         } else if (isNumParcela) {
             html += '<td data-col="' + col + '"><input type="text" value="" placeholder="Nº Parcela"></td>';
         } else if (isLink) {
-            html += '<td class="link-col" data-col="' + col + '"><input type="text" class="link-input" value="" placeholder="https://..."></td>';
+            html += '<td class="link-col" data-col="' + col + '">' +
+                '<span class="link-display"></span>' +
+                '<input type="text" class="link-input" value="" placeholder="https://..." style="display:block;">' +
+                '</td>';
         } else {
             html += '<td data-col="' + col + '"><input type="text" value=""></td>';
         }
@@ -853,23 +863,22 @@ function descargarPDF() {
         doc.setFontSize(12);
         doc.text('Hoja: ' + name, 14, y);
         y += 6;
-        var headers = Array.from(table.querySelectorAll('thead th')).slice(1)
-            .filter(function(th) { return !th.classList.contains('link-col'); })
-            .map(function(th) { return th.innerText; });
+        var headers = Array.from(table.querySelectorAll('thead th')).slice(1).map(function(th) { return th.innerText; });
         var rows = [];
         table.querySelectorAll('tbody tr').forEach(function(tr) {
             if (tr.querySelector('[colspan]')) return;
             var row = [];
             tr.querySelectorAll('td').forEach(function(td, i) {
-                if (i === 0 || td.classList.contains('link-col')) return;
+                if (i === 0) return;
                 var input = td.querySelector('input');
                 var select = td.querySelector('select');
                 var dates = td.querySelectorAll('.date-text');
                 var link = td.querySelector('a');
-                if (input && input.style.display !== 'none') row.push(input.value);
+                if (input && input.classList.contains('link-input')) row.push(input.value);
+                else if (input && input.style.display !== 'none') row.push(input.value);
                 else if (select) row.push(select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value);
                 else if (dates.length) row.push(Array.from(dates).map(function(d) { return d.innerText; }).join(', '));
-                else if (link) row.push(link.innerText);
+                else if (link) row.push(link.href || link.innerText);
                 else row.push(td.innerText.replace('📅 Añadir Fecha', '').trim());
             });
             if (row.length) rows.push(row);
@@ -885,7 +894,6 @@ function descargarPDF() {
     doc.save('Gestion_Agricola.pdf');
 }
 
-// Arranque seguro
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', loadDataFromExcel);
 } else {
