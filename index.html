@@ -116,8 +116,8 @@ body.has-float-bar{padding-top:70px}
           <thead><tr>
             <th></th><th>Acciones</th>
             <th>Comunidad</th><th>Provincia</th>
-            <th>Municipio</th><th>Nº Polígono</th><th>Nº Parcela</th><th>Variedad</th>
-            <th>Recinto</th><th>Tipo de cultivo</th>
+            <th>Municipio</th><th>Nº Polígono</th><th>Nº Parcela</th>
+            <th>Nombre de Parcela</th><th>Tipo de cultivo</th><th>Variedad</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -135,10 +135,10 @@ body.has-float-bar{padding-top:70px}
         <table id="laboreos-table" data-sheet="Laboreos">
           <thead><tr>
             <th>Acciones</th>
-            <th>Municipio</th><th>Provincia</th><th>Nº Polígono</th><th>Nº Parcela</th>
-            <th>Nombre Parcela</th><th>Tipo de cultivo</th>
-            <th>Tipo de trabajo realizado</th><th>Trabajo realizado por</th>
-            <th>Fecha de Registro</th>
+            <th>Comunidad</th><th>Provincia</th><th>Municipio</th>
+            <th>Nº Polígono</th><th>Nº Parcela</th><th>Nombre Parcela</th>
+            <th>Tipo de cultivo</th><th>Tipo de trabajo realizado</th>
+            <th>Trabajo realizado por</th><th>Fecha de Registro</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -155,7 +155,7 @@ body.has-float-bar{padding-top:70px}
       <div class="table-responsive">
         <table id="poda-table" data-sheet="Poda">
           <thead><tr>
-            <th>Acciones</th><th>Nº Parcela</th><th>Nombre Parcela</th>
+            <th>Acciones</th><th>Nº Polígono</th><th>Nº Parcela</th><th>Nombre Parcela</th>
             <th>Trabajo realizado por</th><th>Fecha de Registro</th>
           </tr></thead>
           <tbody></tbody>
@@ -214,8 +214,10 @@ body.has-float-bar{padding-top:70px}
 
   /* Parcelas Excel: 0 Com,1 Prov,2 Mun,3 Pol,4 Par,5 Link,6 Nombre,7 Tipo,8 Variedad */
   var PARCELAS_EXCEL_MAP = {
-    'recinto': 6, 'tipo de cultivo': 7, 'comunidad': 0, 'provincia': 1, 'municipio': 2,
-    'nº polígono': 3, 'nº poligono': 3, 'nº parcela': 4, 'variedad': 8
+    'comunidad': 0, 'provincia': 1, 'municipio': 2,
+    'nº polígono': 3, 'nº poligono': 3, 'nº parcela': 4,
+    'nombre de parcela': 6, 'nombre parcela': 6, 'recinto': 6, 'nombre': 6,
+    'tipo de cultivo': 7, 'variedad': 8
   };
 
   /*
@@ -224,23 +226,26 @@ body.has-float-bar{padding-top:70px}
    * UI Laboreos (sin Laboreo): índices 0..7 luego Fecha=9
    */
   var SHEET_UI_TO_EXCEL = {
+    /* Laboreos Excel: 0 Com,1 Prov,2 Mun,3 Pol,4 Par,5 Nombre,6 Tipo,7 TipoTrab,8 TrabPor,9 Laboreo,10 Fecha */
     'laboreos-table': {
-      'municipio': 0, 'provincia': 1, 'nº polígono': 2, 'nº poligono': 2, 'nº parcela': 3,
-      'nombre parcela': 4, 'tipo de cultivo': 5, 'tipo de trabajo realizado': 6,
-      'trabajo realizado por': 7, 'fecha de registro': 9
+      'comunidad': 0, 'provincia': 1, 'municipio': 2,
+      'nº polígono': 3, 'nº poligono': 3, 'nº parcela': 4,
+      'nombre parcela': 5, 'nombre de parcela': 5,
+      'tipo de cultivo': 6, 'tipo de trabajo realizado': 7,
+      'trabajo realizado por': 8, 'fecha de registro': 10
     },
+    /* Poda Excel: 0 Pol,1 Par,2 Nombre,3 TrabPor,4 Podado,5 Fecha */
     'poda-table': {
-      /* Excel: 0 Par,1 Nombre,2 TrabPor,3 Podado,4 Fecha — UI sin Podado */
-      'nº parcela': 0, 'nombre parcela': 1, 'trabajo realizado por': 2, 'fecha de registro': 4
+      'nº polígono': 0, 'nº poligono': 0, 'nº parcela': 1,
+      'nombre parcela': 2, 'nombre de parcela': 2,
+      'trabajo realizado por': 3, 'fecha de registro': 5
     },
     'tratamientos-table': {
-      /* Excel: 0 Pol,1 Par,2 Nombre,3 Tratamientos,4 TrabPor,5 Trataminetos,6 Fecha */
-      'nº polígono': 0, 'nº poligono': 0, 'nº parcela': 1, 'nombre parcela': 2,
+      'nº polígono': 0, 'nº poligono': 0, 'nº parcela': 1, 'nombre parcela': 2, 'nombre de parcela': 2,
       'tratamientos realizados': 3, 'trabajo realizado por': 4, 'fecha de registro': 6
     },
     'recoleccion-table': {
-      /* Excel: 0 Pol,1 Par,2 Nombre,3 Variedad,4 Kilos,5 TrabPor,6 Recolección,7 Fecha */
-      'nº polígono': 0, 'nº poligono': 0, 'nº parcela': 1, 'nombre parcela': 2,
+      'nº polígono': 0, 'nº poligono': 0, 'nº parcela': 1, 'nombre parcela': 2, 'nombre de parcela': 2,
       'variedad': 3, 'kilos': 4, 'trabajo realizado por': 5, 'fecha de registro': 7
     }
   };
