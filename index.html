@@ -55,12 +55,14 @@ select{cursor:pointer}
 #load-error p{margin-bottom:12px;color:#fca5a5;font-size:1rem}
 .row-check{width:20px;height:20px;accent-color:var(--primary);cursor:pointer}
 tr.row-selected{background:rgba(16,185,129,.12)}
-#bulk-bar,#edit-bar{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e293b;border:1px solid var(--border-color);border-radius:12px;padding:12px 18px;box-shadow:0 8px 28px rgba(0,0,0,.45);z-index:10000;align-items:center;gap:14px;flex-wrap:wrap;max-width:calc(100% - 30px)}
+#bulk-bar,#edit-bar{display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#1e293b;border:1px solid var(--border-color);border-radius:12px;padding:10px 16px;box-shadow:0 8px 28px rgba(0,0,0,.45);z-index:10000;align-items:center;gap:12px;flex-wrap:wrap;max-width:calc(100% - 24px);pointer-events:auto}
 #bulk-bar.visible,#edit-bar.visible{display:flex}
-#bulk-bar .bulk-text,#edit-bar .edit-text{color:var(--text-main);font-weight:600;font-size:.95rem}
+#bulk-bar .bulk-text,#edit-bar .edit-text{color:var(--text-main);font-weight:600;font-size:.9rem}
 #bulk-bar .bulk-count{color:var(--primary);font-weight:800}
-#edit-bar{bottom:80px;border-color:var(--primary)}
+#edit-bar{border-color:var(--primary)}
 #edit-bar .edit-text span{color:var(--primary)}
+/* que no tapen el contenido: el body tiene padding-top extra si hay barra */
+body.has-float-bar{padding-top:70px}
 </style>
 </head>
 <body>
@@ -364,9 +366,56 @@ tr.row-selected{background:rgba(16,185,129,.12)}
   }
 
   /* ========== Edición / guardar / cancelar ========== */
-  function updateEditBar() {
-    if (editingRows.length > 0) $('edit-bar').classList.add('visible');
-    else $('edit-bar').classList.remove('visible');
+  function updateFloatBars() {
+    var editing = editingRows.length > 0;
+    var bulkN = document.querySelectorAll('#parcelas-table .row-check:checked').length;
+    // No las dos a la vez: prioridad a la que esté activa
+    if (editing) {
+      $('edit-bar').classList.add('visible');
+      $('bulk-bar').classList.remove('visible');
+    } else if (bulkN > 0) {
+      $('edit-bar').classList.remove('visible');
+      $('bulk-bar').classList.add('visible');
+      $('bulk-count').textContent = bulkN;
+    } else {
+      $('edit-bar').classList.remove('visible');
+      $('bulk-bar').classList.remove('visible');
+    }
+    document.body.classList.toggle('has-float-bar', editing || bulkN > 0);
+  }
+  function updateEditBar() { updateFloatBars(); }
+
+  /** true si la fila editada difiere del snapshot */
+  function isRowDirty(tr) {
+    if (!tr || !tr._snapshot) return false;
+    var now = snapshotRow(tr);
+    var snap = tr._snapshot;
+    if (now.length !== snap.length) return true;
+    for (var i = 0; i < now.length; i++) {
+      var a = now[i], b = snap[i];
+      if (a.type !== b.type) return true;
+      if (a.type === 'date' && (a.digits || '') !== (b.digits || '')) return true;
+      if (a.type === 'text' && (a.value || '') !== (b.value || '')) return true;
+      if (a.type === 'select' && ((a.value || '') !== (b.value || '') || (a.custom || '') !== (b.custom || ''))) return true;
+    }
+    return false;
+  }
+  function anyDirtyEdits() {
+    for (var i = 0; i < editingRows.length; i++) {
+      if (isRowDirty(editingRows[i])) return true;
+    }
+    return false;
+  }
+  /** Salir de edición para poder usar ticks. Avisa solo si hay cambios. Devuelve false si el usuario cancela. */
+  function exitEditForBulk() {
+    if (editingRows.length === 0) return true;
+    if (anyDirtyEdits()) {
+      var ok = confirm('Has hecho cambios sin guardar.\n\nSi aceptas, NO se guardará ningún cambio de la edición y pasarás a eliminar con las casillas.\n\n¿Continuar?');
+      if (!ok) return false;
+    }
+    // revertir y salir de edición
+    cancelAllEdits();
+    return true;
   }
 
   function snapshotRow(tr) {
@@ -419,6 +468,8 @@ tr.row-selected{background:rgba(16,185,129,.12)}
   }
 
   function enterEditMode(tr) {
+    // Al editar, quitar ticks de borrado (no las dos a la vez)
+    clearAllChecks();
     if (!tr.classList.contains('editing')) {
       tr._snapshot = snapshotRow(tr);
       editingRows.push(tr);
@@ -515,12 +566,7 @@ tr.row-selected{background:rgba(16,185,129,.12)}
   }
 
   /* ========== Bulk delete (solo Parcelas) ========== */
-  function updateBulkBar() {
-    var n = document.querySelectorAll('#parcelas-table .row-check:checked').length;
-    $('bulk-count').textContent = n;
-    if (n > 0) $('bulk-bar').classList.add('visible');
-    else $('bulk-bar').classList.remove('visible');
-  }
+  function updateBulkBar() { updateFloatBars(); }
   function clearAllChecks() {
     document.querySelectorAll('#parcelas-table .row-check').forEach(function (c) {
       c.checked = false;
@@ -942,6 +988,13 @@ tr.row-selected{background:rgba(16,185,129,.12)}
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.classList && t.classList.contains('row-check')) {
+      // Si hay filas en edición, no se puede marcar ticks a la vez
+      if (editingRows.length > 0) {
+        if (!exitEditForBulk()) {
+          t.checked = false;
+          return;
+        }
+      }
       var tr = t.closest('tr');
       if (tr) {
         if (t.checked) tr.classList.add('row-selected');
