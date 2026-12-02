@@ -48,16 +48,6 @@
             display: flex; align-items: center; justify-content: space-between; cursor: pointer;
             box-shadow: 0 3px 6px rgba(0,0,0,0.15); min-height: 110px;
         }
-        .menu-card-laboreos {
-            background: linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url('WhatsApp Image 2026-09-09 at 12.36.51.jpeg');
-            background-size: cover; background-position: center;
-        }
-        .menu-card-laboreos h3, .menu-card-laboreos p { color: white !important; text-shadow: 0 2px 6px rgba(0,0,0,0.9); }
-        .menu-card-recoleccion {
-            background: linear-gradient(rgba(15,23,42,0.35), rgba(15,23,42,0.35)), url('WhatsApp Image 2026-09-08 at 21.31.29.jpeg');
-            background-size: cover; background-position: center;
-        }
-        .menu-card-recoleccion h3, .menu-card-recoleccion p { color: white !important; text-shadow: 0 2px 6px rgba(0,0,0,0.9); }
         .menu-card-info h3 { font-size: 1.3rem; font-weight: 800; margin-bottom: 4px; color: #0f172a; }
         .menu-card-info p { font-size: 0.95rem; color: #0f172a; font-weight: 700; }
         .home-actions { display: flex; flex-direction: column; gap: 12px; }
@@ -112,19 +102,6 @@
             box-shadow: 0 4px 12px rgba(0,0,0,0.3);
         }
         .trabajo-container { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
-        .parcela-number-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-        .parcela-number-row a { color: #38bdf8; font-weight: 700; text-decoration: underline; cursor: pointer; }
-        .link-input { font-size: 0.8rem !important; min-width: 200px; border-color: #64748b !important; }
-        th.link-col, td.link-col { display: none; }
-        table.show-link-col th.link-col,
-        table.show-link-col td.link-col { display: table-cell !important; }
-        .link-col .link-display {
-            color: #38bdf8; font-size: 0.8rem; max-width: 180px;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block;
-        }
-        tr.editing .link-col .link-display { display: none; }
-        tr:not(.editing) .link-col .link-input { display: none !important; }
-        tr.editing .link-col .link-input { display: block !important; }
         #load-error { display: none; text-align: center; max-width: 420px; padding: 0 20px; }
         #load-error p { margin-bottom: 12px; color: #fca5a5; font-size: 1rem; }
     </style>
@@ -150,7 +127,7 @@
                 <div class="menu-card-info"><h3>Parcelas</h3><p>Identificación y control de parcelas</p></div>
                 <div style="font-size: 1.8rem;">📍</div>
             </div>
-            <div class="menu-card menu-card-laboreos" data-view="laboreos">
+            <div class="menu-card" data-view="laboreos">
                 <div class="menu-card-info"><h3>Laboreos</h3><p>Gestión de trabajos de laboreo</p></div>
                 <div style="font-size: 1.8rem;">🚜</div>
             </div>
@@ -162,7 +139,7 @@
                 <div class="menu-card-info"><h3>Tratamientos</h3><p>Control de tratamientos aplicados</p></div>
                 <div style="font-size: 1.8rem;">🧪</div>
             </div>
-            <div class="menu-card menu-card-recoleccion" data-view="recoleccion">
+            <div class="menu-card" data-view="recoleccion">
                 <div class="menu-card-info"><h3>Tareas / Recolección</h3><p>Control de tareas y kilos cosechados</p></div>
                 <div style="font-size: 1.8rem;">📦</div>
             </div>
@@ -195,7 +172,6 @@
                             <th>Municipio</th>
                             <th>Nº Polígono</th>
                             <th>Nº Parcela</th>
-                            <th class="link-col">Link</th>
                             <th>Variedad</th>
                         </tr>
                     </thead>
@@ -307,15 +283,28 @@
 (function () {
     'use strict';
 
-    var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbycuDsb51R_YByTMRH0m_wzjiAP_3c1Iz_8k4BH28EPcx6TiFl68OgR2-GxE4o6N6RY/exec';
+    /* Si al redesplegar el Apps Script cambia la URL, pégala aquí */
+    var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbySqLJQ98dl6AHM1G9j0ZFIBxSsNwPcJtcuCSnUdNE1GO1hbrk_s7O3bEGHo7AhCCAQvQ/exec';
     var realSheetNames = {};
     var loadFinished = false;
     var emergencyTimer = null;
     var pdfReady = false;
 
+    /* Excel Parcelas:
+       0 Comunidad | 1 Provincia | 2 Municipio | 3 Nº Poligono | 4 Nº Parcela
+       5 Link | 6 Nombre | 7 Tipo de cultivo | 8 Variedad
+       Web: Recinto = Nombre (6), Variedad = Variedad (8)
+    */
     var PARCELAS_EXCEL_MAP = {
-        'recinto': 6, 'tipo de cultivo': 7, 'comunidad': 0, 'provincia': 1, 'municipio': 2,
-        'nº polígono': 3, 'nº poligono': 3, 'nº parcela': 4, 'link': 5, 'variedad': 8
+        'recinto': 6,
+        'tipo de cultivo': 7,
+        'comunidad': 0,
+        'provincia': 1,
+        'municipio': 2,
+        'nº polígono': 3,
+        'nº poligono': 3,
+        'nº parcela': 4,
+        'variedad': 8
     };
 
     function $(id) { return document.getElementById(id); }
@@ -350,12 +339,6 @@
         switchView('home');
     }
 
-    function updateLinkColumnVisibility(table) {
-        if (!table) return;
-        if (table.querySelector('tr.editing')) table.classList.add('show-link-col');
-        else table.classList.remove('show-link-col');
-    }
-
     function exitEditMode(tr) {
         if (!tr) return;
         tr.classList.remove('editing');
@@ -369,37 +352,7 @@
         tr.querySelectorAll('input[type="text"]').forEach(function (inp) {
             inp.disabled = true;
             inp.blur();
-            if (inp.classList.contains('num-parcela-input')) inp.style.display = 'none';
         });
-        tr.querySelectorAll('.link-col').forEach(function (td) {
-            var inp = td.querySelector('.link-input');
-            var disp = td.querySelector('.link-display');
-            if (inp && disp) {
-                var v = (inp.value || '').trim();
-                if (v) {
-                    var href = v.indexOf('http') === 0 ? v : 'https://' + v;
-                    var shortLink = v.length > 30 ? v.slice(0, 30) + '…' : v;
-                    disp.innerHTML = '<a href="' + href + '" target="_blank" style="color:#38bdf8;">' + shortLink + '</a>';
-                } else {
-                    disp.textContent = '';
-                }
-            }
-        });
-        tr.querySelectorAll('.parcela-number-row').forEach(function (row) {
-            var numInput = row.querySelector('.num-parcela-input');
-            var display = row.querySelector('a, span');
-            if (numInput) {
-                if (!display) {
-                    display = document.createElement('span');
-                    row.insertBefore(display, numInput);
-                }
-                display.textContent = numInput.value || '';
-                display.style.display = 'inline';
-                numInput.style.display = 'none';
-                numInput.disabled = true;
-            }
-        });
-        updateLinkColumnVisibility(tr.closest('table'));
     }
 
     function toggleEditRow(tr) {
@@ -413,14 +366,7 @@
         }
         tr.querySelectorAll('input[type="text"]').forEach(function (inp) {
             inp.disabled = false;
-            if (inp.classList.contains('num-parcela-input') || inp.classList.contains('link-input')) {
-                inp.style.display = 'block';
-            }
         });
-        tr.querySelectorAll('.parcela-number-row a, .parcela-number-row span').forEach(function (el) {
-            el.style.display = 'none';
-        });
-        updateLinkColumnVisibility(tr.closest('table'));
     }
 
     function fetchJson(url, timeoutMs) {
@@ -528,7 +474,6 @@
     function populateTable(tableId, rowsData) {
         var table = $(tableId);
         if (!table) return;
-        table.classList.remove('show-link-col');
         var tbody = table.querySelector('tbody');
         tbody.innerHTML = '';
         var headers = Array.from(table.querySelectorAll('th'));
@@ -562,8 +507,6 @@
                 var isFecha = h.indexOf('fecha') >= 0;
                 var isTrat = sheetName === 'Tratamientos' && h.indexOf('tratamientos realizados') >= 0;
                 var isTrabajoPor = h === 'trabajo realizado por';
-                var isNumParcela = h === 'nº parcela' || h === 'numero de parcela';
-                var isLink = h === 'link' || h === 'enlace' || h === 'url';
                 var isBtn = dataHeaders[idx + 1] && dataHeaders[idx + 1].textContent.toLowerCase().indexOf('fecha') >= 0 &&
                     (h === 'laboreo' || h === 'podado' || h === 'tratamientos' || h === 'recolección' || h === 'recoleccion');
 
@@ -589,27 +532,6 @@
                         '</select>' +
                         '<input type="text" value="' + (isCustom ? val.replace(/"/g, '&quot;') : '') + '" placeholder="Escribe aquí..." style="display:' + (isCustom ? 'block' : 'none') + ';">' +
                         '</div></td>';
-                } else if (isNumParcela) {
-                    var linkVal = '';
-                    if (isParcelas && rowData[5] !== undefined) linkVal = String(rowData[5] || '').trim();
-                    var hasLink = linkVal && (linkVal.indexOf('http') === 0 || linkVal.indexOf('www.') === 0);
-                    var displayNum = val || '';
-                    html += '<td data-row="' + excelRow + '" data-col="' + col + '"><div class="parcela-number-row">' +
-                        (hasLink
-                            ? '<a href="' + (linkVal.indexOf('http') === 0 ? linkVal : 'https://' + linkVal) + '" target="_blank">' + displayNum + '</a>'
-                            : '<span>' + displayNum + '</span>') +
-                        '<input type="text" value="' + displayNum + '" disabled class="num-parcela-input" style="display:none;max-width:90px;" placeholder="Nº">' +
-                        '</div></td>';
-                } else if (isLink) {
-                    var shortLink = val.length > 30 ? val.slice(0, 30) + '…' : val;
-                    var href = val && (val.indexOf('http') === 0 || val.indexOf('www.') === 0)
-                        ? (val.indexOf('http') === 0 ? val : 'https://' + val) : '';
-                    html += '<td class="link-col" data-row="' + excelRow + '" data-col="' + col + '">' +
-                        '<span class="link-display">' +
-                        (href ? '<a href="' + href + '" target="_blank" style="color:#38bdf8;">' + shortLink.replace(/"/g, '&quot;') + '</a>' : '') +
-                        '</span>' +
-                        '<input type="text" class="link-input" value="' + val.replace(/"/g, '&quot;') + '" disabled placeholder="https://...">' +
-                        '</td>';
                 } else {
                     var v = String(val);
                     if (v.indexOf('T') > 0 && v.slice(-1) === 'Z') v = v.split('T')[0];
@@ -657,8 +579,6 @@
             var isFecha = h.indexOf('fecha') >= 0;
             var isTrat = sheetName === 'Tratamientos' && h.indexOf('tratamientos realizados') >= 0;
             var isTrabajoPor = h === 'trabajo realizado por';
-            var isNumParcela = h === 'nº parcela' || h === 'numero de parcela';
-            var isLink = h === 'link' || h === 'enlace' || h === 'url';
             var isBtn = dataHeaders[idx + 1] && dataHeaders[idx + 1].textContent.toLowerCase().indexOf('fecha') >= 0 &&
                 (h === 'laboreo' || h === 'podado' || h === 'tratamientos' || h === 'recolección' || h === 'recoleccion');
             var excelIdx = isParcelas ? getExcelIndex(tableId, h) : idx;
@@ -675,10 +595,6 @@
                 html += '<td data-col="' + col + '"><div class="trabajo-container">' +
                     '<select><option value="">-- Selecciona --</option><option value="Subempresa">Subempresa</option><option value="__custom__">Escribir texto...</option></select>' +
                     '<input type="text" placeholder="Escribe aquí..." style="display:none;"></div></td>';
-            } else if (isNumParcela) {
-                html += '<td data-col="' + col + '"><input type="text" value="" placeholder="Nº Parcela"></td>';
-            } else if (isLink) {
-                html += '<td class="link-col" data-col="' + col + '"><span class="link-display"></span><input type="text" class="link-input" value="" placeholder="https://..." style="display:block;"></td>';
             } else {
                 html += '<td data-col="' + col + '"><input type="text" value=""></td>';
             }
@@ -688,7 +604,6 @@
         tr.classList.add('editing');
         tr.innerHTML = html;
         tbody.appendChild(tr);
-        updateLinkColumnVisibility(table);
         tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
@@ -705,6 +620,7 @@
                 return '';
             });
         }
+        // 9 columnas del Excel de Parcelas
         var values = ['', '', '', '', '', '', '', '', ''];
         tds.forEach(function (td) {
             var col = parseInt(td.dataset.col || '0', 10);
@@ -778,23 +694,19 @@
                 doc.setFontSize(12);
                 doc.text('Hoja: ' + name, 14, y);
                 y += 6;
-                var headers = Array.from(table.querySelectorAll('thead th')).slice(1)
-                    .filter(function (th) { return !th.classList.contains('link-col'); })
-                    .map(function (th) { return th.innerText; });
+                var headers = Array.from(table.querySelectorAll('thead th')).slice(1).map(function (th) { return th.innerText; });
                 var rows = [];
                 table.querySelectorAll('tbody tr').forEach(function (tr) {
                     if (tr.querySelector('[colspan]')) return;
                     var row = [];
                     tr.querySelectorAll('td').forEach(function (td, i) {
-                        if (i === 0 || td.classList.contains('link-col')) return;
+                        if (i === 0) return;
                         var input = td.querySelector('input');
                         var select = td.querySelector('select');
                         var dates = td.querySelectorAll('.date-text');
-                        var link = td.querySelector('a');
-                        if (input && input.style.display !== 'none' && !input.classList.contains('link-input')) row.push(input.value);
+                        if (input && input.style.display !== 'none') row.push(input.value);
                         else if (select) row.push(select.value === '__custom__' ? (td.querySelector('input') ? td.querySelector('input').value : '') : select.value);
                         else if (dates.length) row.push(Array.from(dates).map(function (d) { return d.innerText; }).join(', '));
-                        else if (link) row.push(link.innerText);
                         else row.push(td.innerText.replace('📅 Añadir Fecha', '').trim());
                     });
                     if (row.length) rows.push(row);
@@ -831,10 +743,13 @@
         var icon = t.closest && t.closest('.btn-icon');
         if (icon) {
             var tr = icon.closest('tr');
+            var table = tr.closest('table');
+            var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
+            var isParcelas = table.id === 'parcelas-table';
+
             if (icon.classList.contains('edit')) { toggleEditRow(tr); return; }
+
             if (icon.classList.contains('save')) {
-                var table = tr.closest('table');
-                var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
                 if (!tr.querySelector('[data-row]')) {
                     var values = collectValuesInExcelOrder(tr, table.id);
                     exitEditMode(tr);
@@ -846,29 +761,41 @@
                                 if (td.dataset.col) td.dataset.row = newRow;
                             });
                         }
+                        // Recargar para ver filas nuevas en Laboreos/Poda/etc.
+                        if (isParcelas) {
+                            setTimeout(function () { loadDataFromExcel(); }, 400);
+                        }
                     });
                 } else {
                     exitEditMode(tr);
                     showSaving();
-                    tr.querySelectorAll('input[type="text"]').forEach(function (input) {
+                    var inputs = tr.querySelectorAll('input[type="text"]');
+                    var pending = [];
+                    inputs.forEach(function (input) {
                         var td = input.closest('td');
                         if (td && td.dataset.row && td.dataset.col) {
-                            sendUpdate(sheet, td.dataset.row, td.dataset.col, input.value);
+                            pending.push(sendUpdate(sheet, td.dataset.row, td.dataset.col, input.value));
+                        }
+                    });
+                    Promise.all(pending).then(function () {
+                        if (isParcelas) {
+                            setTimeout(function () { loadDataFromExcel(); }, 400);
                         }
                     });
                 }
                 return;
             }
+
             if (icon.classList.contains('delete')) {
                 if (!confirm('¿Eliminar este registro?')) return;
-                var table2 = tr.closest('table');
-                var sheet2 = realSheetNames[table2.id] || table2.getAttribute('data-sheet');
                 var td = tr.querySelector('[data-row]');
-                if (!td || !td.dataset.row) { tr.remove(); updateLinkColumnVisibility(table2); return; }
+                if (!td || !td.dataset.row) { tr.remove(); return; }
                 showSaving();
-                sendToSheet({ action: 'delete', sheet: sheet2, row: parseInt(td.dataset.row, 10) }).then(function () {
+                sendToSheet({ action: 'delete', sheet: sheet, row: parseInt(td.dataset.row, 10) }).then(function () {
                     tr.remove();
-                    updateLinkColumnVisibility(table2);
+                    if (isParcelas) {
+                        setTimeout(function () { loadDataFromExcel(); }, 400);
+                    }
                 });
                 return;
             }
@@ -951,13 +878,17 @@
             if (td && td.dataset.row && td.dataset.col) {
                 var table = t.closest('table');
                 var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
-                sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value);
+                sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value).then(function () {
+                    if (table.id === 'parcelas-table') {
+                        // Tras editar parcela, sincronizar hijos en segundo plano
+                        setTimeout(function () { loadDataFromExcel(); }, 500);
+                    }
+                });
                 showSaving();
             }
         }
     }, true);
 
-    // Arranque inmediato (sin esperar CDN externas)
     loadDataFromExcel();
 })();
 </script>
