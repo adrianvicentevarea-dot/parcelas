@@ -155,6 +155,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         <table id="poda-table" data-sheet="Poda">
           <thead><tr>
             <th>Acciones</th>
+            <th>Nº Polígono</th>
             <th>Nº Parcela</th>
             <th>Nombre Parcela</th>
             <th>Trabajo realizado por</th>
@@ -240,14 +241,17 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     'variedad': 8
   };
   // Laboreos Excel: 0 Mun,1 Prov,2 Pol,3 Par,4 Nombre,5 Tipo,6 TipoTrab,7 TrabPor,8 Laboreo,9 Fecha
+  // NO se copia Comunidad (índice 0 de Parcelas)
   var LABOREOS_EXCEL_MAP = {
     'municipio': 0, 'provincia': 1, 'nº polígono': 2, 'nº poligono': 2,
     'nº parcela': 3, 'nombre parcela': 4, 'tipo de cultivo': 5,
     'tipo de trabajo realizado': 6, 'trabajo realizado por': 7, 'fecha de registro': 9
   };
-  // Poda Excel: 0 Par,1 Nombre,2 TrabPor,3 Podado,4 Fecha
+  // Poda Excel: 0 Pol,1 Par,2 Nombre,3 TrabPor,4 Podado,5 Fecha
   var PODA_EXCEL_MAP = {
-    'nº parcela': 0, 'nombre parcela': 1, 'trabajo realizado por': 2, 'fecha de registro': 4
+    'nº polígono': 0, 'nº poligono': 0,
+    'nº parcela': 1, 'nombre parcela': 2,
+    'trabajo realizado por': 3, 'fecha de registro': 5
   };
   // Tratamientos Excel: 0 Pol,1 Par,2 Nombre,3 TratReal,4 TrabPor,5 Tratamientos,6 Fecha
   var TRATAMIENTOS_EXCEL_MAP = {
@@ -581,6 +585,102 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     });
   }
 
+  // Índice de parcelas para sincronizar solo los campos que corresponden
+  // Parcelas: 0 Com,1 Prov,2 Mun,3 Pol,4 Par,5 Link,6 Nombre,7 Tipo,8 Variedad
+  var parcelsByPolPar = {};
+
+  function buildParcelsIndex(rows) {
+    parcelsByPolPar = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !r.length) return;
+      var pol = String(r[3] != null ? r[3] : '').trim();
+      var par = String(r[4] != null ? r[4] : '').trim();
+      if (!pol && !par) return;
+      parcelsByPolPar[pol + '||' + par] = {
+        comunidad: r[0] != null ? r[0] : '',
+        provincia: r[1] != null ? r[1] : '',
+        municipio: r[2] != null ? r[2] : '',
+        poligono: pol,
+        parcela: par,
+        nombre: r[6] != null ? r[6] : '',
+        tipo: r[7] != null ? r[7] : '',
+        variedad: r[8] != null ? r[8] : ''
+      };
+    });
+  }
+
+  function findParcel(pol, par) {
+    return parcelsByPolPar[String(pol || '').trim() + '||' + String(par || '').trim()] || null;
+  }
+
+  /* Corrige filas de otras hojas: solo campos de identificación desde Parcelas.
+     Laboreos NO recibe Comunidad. */
+  function syncRowFromParcelas(tableId, rowData) {
+    if (!rowData || !rowData.length) return rowData;
+    var pol, par, p;
+
+    if (tableId === 'laboreos-table') {
+      // Excel Laboreos: 0 Mun,1 Prov,2 Pol,3 Par,4 Nombre,5 Tipo,...
+      pol = rowData[2]; par = rowData[3];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var lab = rowData.slice();
+      lab[0] = p.municipio;   // NUNCA comunidad
+      lab[1] = p.provincia;
+      lab[2] = p.poligono;
+      lab[3] = p.parcela;
+      lab[4] = p.nombre;
+      lab[5] = p.tipo;
+      return lab;
+    }
+    if (tableId === 'poda-table') {
+      // Excel Poda: 0 Pol,1 Par,2 Nombre,3 TrabPor,4 Podado,5 Fecha
+      // Compatibilidad con formato antiguo (sin Pol): si solo hay 5 cols, Par está en 0
+      if (rowData.length <= 5 && (rowData[0] != null && rowData[1] != null)) {
+        // antiguo: Par, Nombre, TrabPor, Podado, Fecha
+        par = rowData[0];
+        // buscar por parcela sola
+        var found = null;
+        Object.keys(parcelsByPolPar).forEach(function (k) {
+          if (found) return;
+          if (k.split('||')[1] === String(par).trim()) found = parcelsByPolPar[k];
+        });
+        if (!found) {
+          // devolver en formato nuevo con pol vacío
+          return ['', rowData[0], rowData[1], rowData[2], rowData[3], rowData[4]];
+        }
+        return [found.poligono, found.parcela, found.nombre, rowData[2], rowData[3], rowData[4]];
+      }
+      pol = rowData[0]; par = rowData[1];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var poda = rowData.slice();
+      poda[0] = p.poligono;
+      poda[1] = p.parcela;
+      poda[2] = p.nombre;
+      return poda;
+    }
+    if (tableId === 'tratamientos-table') {
+      // 0 Pol,1 Par,2 Nombre,...
+      pol = rowData[0]; par = rowData[1];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var tr = rowData.slice();
+      tr[0] = p.poligono; tr[1] = p.parcela; tr[2] = p.nombre;
+      return tr;
+    }
+    if (tableId === 'recoleccion-table') {
+      // 0 Pol,1 Par,2 Nombre,3 Variedad,...
+      pol = rowData[0]; par = rowData[1];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var rec = rowData.slice();
+      rec[0] = p.poligono; rec[1] = p.parcela; rec[2] = p.nombre; rec[3] = p.variedad;
+      return rec;
+    }
+    return rowData;
+  }
+
   function processData(data) {
     var keys = Object.keys(data);
     function findKey(pred) {
@@ -603,11 +703,21 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     };
 
     var pr = parcelaKey && data[parcelaKey] ? data[parcelaKey] : [];
-    populateTable('parcelas-table', pr.length > 1 ? pr.slice(1) : []);
-    populateTable('laboreos-table', laboreoKey && data[laboreoKey] ? data[laboreoKey].slice(1) : []);
-    populateTable('poda-table', podaKey && data[podaKey] ? data[podaKey].slice(1) : []);
-    populateTable('tratamientos-table', tratamientoKey && data[tratamientoKey] ? data[tratamientoKey].slice(1) : []);
-    populateTable('recoleccion-table', recoleccionKey && data[recoleccionKey] ? data[recoleccionKey].slice(1) : []);
+    var prRows = pr.length > 1 ? pr.slice(1) : [];
+    buildParcelsIndex(prRows);
+
+    function synced(tableId, key) {
+      if (!key || !data[key]) return [];
+      return data[key].slice(1).map(function (row) {
+        return syncRowFromParcelas(tableId, row);
+      });
+    }
+
+    populateTable('parcelas-table', prRows);
+    populateTable('laboreos-table', synced('laboreos-table', laboreoKey));
+    populateTable('poda-table', synced('poda-table', podaKey));
+    populateTable('tratamientos-table', synced('tratamientos-table', tratamientoKey));
+    populateTable('recoleccion-table', synced('recoleccion-table', recoleccionKey));
   }
 
   function getExcelIndex(tableId, headerText) {
@@ -782,7 +892,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     var sizes = {
       'parcelas-table': 9,      // 0-8 (Link vacío en 5)
       'laboreos-table': 10,     // 0-9 (Laboreo vacío en 8)
-      'poda-table': 5,          // 0-4 (Podado vacío en 3)
+      'poda-table': 6,          // 0-5 (Podado vacío en 4)
       'tratamientos-table': 7,  // 0-6 (Tratamientos vacío en 5)
       'recoleccion-table': 8    // 0-7 (Recolección vacío en 6)
     };
