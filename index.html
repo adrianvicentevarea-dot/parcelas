@@ -19,14 +19,14 @@ body{background:var(--bg-dark);color:var(--text-main);min-height:100vh;padding:1
 .view-section{display:none}.view-section.active{display:block}
 .home-header{background:var(--primary);color:#fff;padding:16px 20px;border-radius:8px;text-align:center;font-size:1.4rem;font-weight:bold;margin-bottom:20px}
 .menu-grid{display:flex;flex-direction:column;gap:12px;margin-bottom:24px}
-.menu-card{background:#fff;color:#1e293b;padding:24px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 3px 6px rgba(0,0,0,.15);min-height:110px;position:relative;overflow:hidden;background-size:cover;background-position:center}
-.menu-card.has-img{color:#fff;min-height:140px}
-.menu-card.has-img::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,23,42,.82) 0%,rgba(15,23,42,.55) 55%,rgba(15,23,42,.25) 100%);z-index:0}
-.menu-card.has-img .menu-card-info,.menu-card.has-img .menu-card-emoji{position:relative;z-index:1}
-.menu-card-info h3{font-size:1.3rem;font-weight:800;margin-bottom:4px;color:inherit}
-.menu-card-info p{font-size:.95rem;color:inherit;font-weight:700;opacity:.95}
-.menu-card-laboreos{background-image:url('https://raw.githubusercontent.com/adrianvicentevarea-dot/parcelas/main/WhatsApp%20Image%202026-09-09%20at%2012.36.51.jpeg')}
-.menu-card-recoleccion{background-image:url('https://raw.githubusercontent.com/adrianvicentevarea-dot/parcelas/main/WhatsApp%20Image%202026-09-08%20at%2021.31.29.jpeg')}
+.menu-card{background:#fff;color:#1e293b;padding:24px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 3px 6px rgba(0,0,0,.15);min-height:110px}
+
+
+
+.menu-card-info h3{font-size:1.3rem;font-weight:800;margin-bottom:4px;color:#0f172a}
+.menu-card-info p{font-size:.95rem;color:#0f172a;font-weight:700}
+
+
 .home-actions{display:flex;flex-direction:column;gap:12px}
 @media(min-width:600px){.home-actions{flex-direction:row}}
 .home-actions .btn{width:100%;justify-content:center;padding:14px;font-size:1rem}
@@ -89,10 +89,10 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     <div style="margin-bottom:16px;font-weight:600;color:var(--text-muted)">Opciones Principales</div>
     <div class="menu-grid">
       <div class="menu-card" data-view="parcelas"><div class="menu-card-info"><h3>Parcelas</h3><p>Identificación y control de parcelas</p></div><div style="font-size:1.8rem">📍</div></div>
-      <div class="menu-card has-img menu-card-laboreos" data-view="laboreos"><div class="menu-card-info"><h3>Laboreos</h3><p>Gestión de trabajos de laboreo</p></div><div class="menu-card-emoji" style="font-size:1.8rem">🚜</div></div>
+      <div class="menu-card" data-view="laboreos"><div class="menu-card-info"><h3>Laboreos</h3><p>Gestión de trabajos de laboreo</p></div><div  style="font-size:1.8rem">🚜</div></div>
       <div class="menu-card" data-view="poda"><div class="menu-card-info"><h3>Poda</h3><p>Registros y control de poda</p></div><div style="font-size:1.8rem">✂️</div></div>
       <div class="menu-card" data-view="tratamientos"><div class="menu-card-info"><h3>Tratamientos</h3><p>Control de tratamientos aplicados</p></div><div style="font-size:1.8rem">🧪</div></div>
-      <div class="menu-card has-img menu-card-recoleccion" data-view="recoleccion"><div class="menu-card-info"><h3>Tareas / Recolección</h3><p>Control de tareas y kilos cosechados</p></div><div class="menu-card-emoji" style="font-size:1.8rem">📦</div></div>
+      <div class="menu-card" data-view="recoleccion"><div class="menu-card-info"><h3>Tareas / Recolección</h3><p>Control de tareas y kilos cosechados</p></div><div  style="font-size:1.8rem">📦</div></div>
     </div>
     <div class="home-actions">
       <button class="btn btn-blue" type="button" id="btn-pdf">📄 Descargar Excel en PDF</button>
@@ -110,7 +110,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         <table id="parcelas-table" data-sheet="Identificación de Parcelas" data-has-check="1">
           <thead><tr>
             <th></th><th>Acciones</th>
-            <th>Recinto</th><th>Tipo de cultivo</th><th>Comunidad</th><th>Provincia</th>
+            <th>Nombre Parcela</th><th>Tipo de cultivo</th><th>Comunidad</th><th>Provincia</th>
             <th>Municipio</th><th>Nº Polígono</th><th>Nº Parcela</th><th>Variedad</th>
           </tr></thead>
           <tbody></tbody>
@@ -219,7 +219,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
 (function () {
   'use strict';
 
-  var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw558TS9CgfEbjo-LUHDfdDCdN7EjRIxtvbKc8thn-KVytgwp6jPP7oFPkPUioeWBay/exec';
+  var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzgabTsSuClqMq2Vt0UqwVpCfLO4LSCcekt4PBSSFLAGnlyQbVVdy99pQSJ_x47i1yOcg/exec';
   var realSheetNames = {};
   var loadFinished = false;
   var emergencyTimer = null;
@@ -230,7 +230,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
 
   /* Mapeo UI header → índice real en Excel (porque quitamos columnas del UI) */
   var PARCELAS_EXCEL_MAP = {
-    'recinto': 6,
+    'nombre parcela': 6,
     'tipo de cultivo': 7,
     'comunidad': 0,
     'provincia': 1,
@@ -536,7 +536,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         done = true;
         try { xhr.abort(); } catch (e) {}
         reject(new Error('timeout'));
-      }, ms || 8000);
+      }, ms || 25000);
       var xhr = new XMLHttpRequest();
       xhr.open('GET', url, true);
       xhr.onload = function () {
@@ -572,7 +572,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     emergencyTimer = setTimeout(function () {
       if (!loadFinished) showLoadError('La carga está tardando demasiado. Pulsa Reintentar o Entrar sin datos.');
     }, 10000);
-    fetchJson(WEB_APP_URL + '?t=' + Date.now(), 8000).then(function (data) {
+    fetchJson(WEB_APP_URL + '?t=' + Date.now(), 25000).then(function (data) {
       $('loading-text').textContent = 'Procesando datos...';
       processData(data);
       hideLoading();
@@ -621,16 +621,17 @@ input.date-input::placeholder{color:#64748b;opacity:1}
 
     if (tableId === 'laboreos-table') {
       // Excel Laboreos: 0 Mun,1 Prov,2 Pol,3 Par,4 Nombre,5 Tipo,...
+      // NO se copia Comunidad ni Tipo de cultivo (es distinto en Laboreos)
       pol = rowData[2]; par = rowData[3];
       p = findParcel(pol, par);
       if (!p) return rowData;
       var lab = rowData.slice();
-      lab[0] = p.municipio;   // NUNCA comunidad
+      lab[0] = p.municipio;
       lab[1] = p.provincia;
       lab[2] = p.poligono;
       lab[3] = p.parcela;
       lab[4] = p.nombre;
-      lab[5] = p.tipo;
+      // lab[5] = tipo de cultivo de Laboreos: NO se sobrescribe
       return lab;
     }
     if (tableId === 'poda-table') {
