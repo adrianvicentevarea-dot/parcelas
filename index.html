@@ -60,7 +60,7 @@ select:disabled{background:var(--input-disabled-bg)!important;border:1px solid t
 .saving-msg{position:fixed;bottom:20px;right:20px;background:var(--primary);color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;z-index:9998;display:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}
 tr.editing td{height:auto;padding-top:8px;padding-bottom:8px}
 input.trabajo-input{min-width:120px}
-input.date-input{min-width:110px}
+input.date-input{min-width:130px}
 #load-error{display:none;text-align:center;max-width:420px;padding:0 20px}
 #load-error p{margin-bottom:12px;color:#fca5a5;font-size:1rem}
 .row-check{width:20px;height:20px;accent-color:var(--primary);cursor:pointer}
@@ -419,7 +419,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
     var text = input.value || input.placeholder || '';
     var w = Math.ceil(ctx.measureText(text).width) + 28; // padding + margen
-    if (input.classList.contains('date-input')) w = Math.max(w, 110);
+    if (input.classList.contains('date-input')) w = Math.max(w, 130);
     if (input.classList.contains('trabajo-input')) w = Math.max(w, 120);
     w = Math.max(w, 80);
     input.style.width = w + 'px';
@@ -430,26 +430,18 @@ input.date-input::placeholder{color:#64748b;opacity:1}
   }
 
   /* ===================== MÁSCARA DE FECHA ===================== */
-  function applyDateMask(input) {
-    var raw = input.value || '';
-    var digits = raw.replace(/\D/g, '').slice(0, 8);
+  // Formatea un bloque de hasta 8 dígitos como dd/mm/año (máscara progresiva)
+  function formatOneDateDigits(digits) {
+    digits = String(digits || '').replace(/\D/g, '').slice(0, 8);
+    if (!digits.length) return '';
     var template = 'dd/mm/año';
     var result = '';
     var di = 0;
-
-    if (digits.length === 0) {
-      input.value = '';
-      input.placeholder = 'dd/mm/año';
-      return;
-    }
-
-    // Construcción progresiva sobre la plantilla
     for (var i = 0; i < template.length; i++) {
       var ch = template[i];
-      if (ch === '/' ) {
+      if (ch === '/') {
         result += '/';
       } else {
-        // posición de dígito (d, m, a, ñ, o)
         if (di < digits.length) {
           result += digits[di];
           di++;
@@ -458,25 +450,72 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         }
       }
     }
-
-    // Cuando se empieza el año (5º dígito), quitar "año" y dejar solo números
     if (digits.length >= 5) {
-      var d = digits.slice(0, 2);
-      var m = digits.slice(2, 4);
-      var y = digits.slice(4, 8);
-      result = d + '/' + m + '/' + y;
+      result = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4, 8);
+    }
+    return result;
+  }
+
+  // Varias fechas: separadas por coma. Ej: 01/02/2024, 15/03/2024
+  function applyDateMask(input) {
+    var raw = input.value || '';
+    input.placeholder = 'dd/mm/año, dd/mm/año...';
+
+    // Permitir solo dígitos, barras y comas (y espacios alrededor de comas)
+    // Extraer todos los dígitos y agrupar de 8 en 8 = cada fecha
+    // Pero respetar comas que el usuario escribe para separar
+
+    // Si el usuario escribe solo dígitos sin coma, al completar 8 empieza la siguiente
+    var parts = raw.split(',');
+    var formatted = [];
+
+    for (var p = 0; p < parts.length; p++) {
+      var digs = parts[p].replace(/\D/g, '');
+      // Si hay más de 8 dígitos en un segmento (escribió sin coma), partir
+      while (digs.length > 8) {
+        formatted.push(formatOneDateDigits(digs.slice(0, 8)));
+        digs = digs.slice(8);
+      }
+      if (digs.length > 0 || p < parts.length - 1) {
+        // último segmento vacío tras coma → dejar hueco para seguir escribiendo
+        if (digs.length === 0 && p === parts.length - 1) {
+          formatted.push('');
+        } else {
+          formatted.push(formatOneDateDigits(digs));
+        }
+      }
     }
 
-    input.value = result;
+    if (formatted.length === 0) {
+      input.value = '';
+      return;
+    }
+
+    // Unir con ", "
+    var out = formatted.join(', ');
+    // Si el usuario acaba de escribir una coma al final, mantenerla
+    if (/,\s*$/.test(raw) && formatted[formatted.length - 1] !== '') {
+      out += ', ';
+    }
+    input.value = out;
   }
 
   function formatDateForSave(raw) {
-    var digits = String(raw || '').replace(/\D/g, '');
-    if (digits.length === 8) {
-      return digits.slice(0,2) + '/' + digits.slice(2,4) + '/' + digits.slice(4,8);
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    var parts = s.split(/[,;]+/);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var digits = parts[i].replace(/\D/g, '');
+      if (digits.length === 8) {
+        out.push(digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4, 8));
+      } else if (digits.length > 0) {
+        // fecha incompleta: guardar lo formateado visible
+        var t = parts[i].trim();
+        if (t) out.push(t);
+      }
     }
-    if (digits.length === 0) return '';
-    return String(raw || '').trim();
+    return out.join(', ');
   }
 
   /* ===================== BULK DELETE ===================== */
@@ -832,7 +871,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
             val = parts[2] + '/' + parts[1] + '/' + parts[0];
           }
           html += '<td data-row="' + excelRow + '" data-col="' + col + '" data-header="' + h + '">' +
-            '<input type="text" class="date-input" value="' + val.replace(/"/g, '&quot;') + '" placeholder="dd/mm/año" disabled></td>';
+            '<input type="text" class="date-input" value="' + val.replace(/"/g, '&quot;') + '" placeholder="dd/mm/año, dd/mm/año..." disabled></td>';
         } else if (isTrat) {
           html += '<td data-row="' + excelRow + '" data-col="' + col + '" data-header="' + h + '"><select disabled>' +
             '<option value="">-- Selecciona --</option>' +
@@ -896,7 +935,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
 
       if (isFecha) {
         html += '<td data-col="' + col + '" data-header="' + h + '">' +
-          '<input type="text" class="date-input" value="" placeholder="dd/mm/año"></td>';
+          '<input type="text" class="date-input" value="" placeholder="dd/mm/año, dd/mm/año..."></td>';
       } else if (isTrat) {
         html += '<td data-col="' + col + '" data-header="' + h + '"><select><option value="">-- Selecciona --</option><option value="Abonado">Abonado</option><option value="Insecticida">Insecticida</option><option value="Fungicida">Fungicida</option></select></td>';
       } else if (isTrabajoPor) {
