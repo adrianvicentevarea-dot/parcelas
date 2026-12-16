@@ -244,6 +244,23 @@ input.date-input::placeholder{color:#64748b;opacity:1}
   var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw558TS9CgfEbjo-LUHDfdDCdN7EjRIxtvbKc8thn-KVytgwp6jPP7oFPkPUioeWBay/exec';
   var realSheetNames = {};
   var loadFinished = false;
+  // Memoria en RAM por si sessionStorage está bloqueado (iframe / sandbox)
+  var memoryStore = {};
+  function safeGet(key, fallback) {
+    try {
+      if (window.sessionStorage) {
+        var v = sessionStorage.getItem(key);
+        if (v != null) return v;
+      }
+    } catch (e) {}
+    return memoryStore[key] != null ? memoryStore[key] : fallback;
+  }
+  function safeSet(key, val) {
+    memoryStore[key] = val;
+    try {
+      if (window.sessionStorage) sessionStorage.setItem(key, val);
+    } catch (e) {}
+  }
   var emergencyTimer = null;
   var pdfReady = false;
 
@@ -713,7 +730,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         done = true;
         try { xhr.abort(); } catch (e) {}
         reject(new Error('timeout'));
-      }, ms || 25000);
+      }, ms || 40000);
       var xhr = new XMLHttpRequest();
       xhr.open('GET', url, true);
       xhr.onload = function () {
@@ -748,12 +765,17 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     if (emergencyTimer) clearTimeout(emergencyTimer);
     emergencyTimer = setTimeout(function () {
       if (!loadFinished) showLoadError('La carga está tardando demasiado. Pulsa Reintentar o Entrar sin datos.');
-    }, 10000);
-    fetchJson(WEB_APP_URL + '?t=' + Date.now(), 25000).then(function (data) {
+    }, 45000);
+    fetchJson(WEB_APP_URL + '?t=' + Date.now(), 40000).then(function (data) {
       $('loading-text').textContent = 'Procesando datos...';
-      processData(data);
-      hideLoading();
-      switchView(sessionStorage.getItem('activeView') || 'home');
+      try {
+        processData(data);
+        hideLoading();
+        switchView(safeGet('activeView', 'home'));
+      } catch (procErr) {
+        console.error(procErr);
+        showLoadError('Error al procesar datos: ' + (procErr && procErr.message ? procErr.message : procErr));
+      }
     }).catch(function (err) {
       console.error(err);
       showLoadError(err && err.message === 'timeout'
@@ -1183,7 +1205,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     var t = $('view-' + name);
     if (t) {
       t.classList.add('active');
-      sessionStorage.setItem('activeView', name);
+      safeSet('activeView', name);
       window.scrollTo(0, 0);
     }
     updateBulkBar();
